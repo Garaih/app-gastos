@@ -35,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +96,7 @@ fun PantallaInicio(
     onAbrirGasto: (Gasto) -> Unit,
     onIrAhorro: () -> Unit,
     onIrFijos: () -> Unit,
+    onCotejar: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hoy = LocalDate.now()
@@ -212,10 +214,37 @@ fun PantallaInicio(
             item { EstadoVacio() }
         } else {
             item {
-                Seccion("Últimos movimientos") {
-                    Column {
-                        delPeriodo.sortedByDescending { it.fecha }.take(4).forEach { g ->
-                            FilaMovimiento(g, porClave[g.categoria], onClick = { onAbrirGasto(g) })
+                var verTodos by rememberSaveable(periodo) { mutableStateOf(false) }
+                val ordenados = delPeriodo.sortedByDescending { it.fecha }
+                Seccion(
+                    if (verTodos) "Movimientos del periodo" else "Últimos movimientos",
+                    modifier = Modifier.animateContentSize(),
+                    accion = { TextButton(onClick = onCotejar) { Text("Cotejar") } },
+                ) {
+                    if (!verTodos) {
+                        ordenados.take(4).forEach { g -> FilaMovimiento(g, porClave[g.categoria], onClick = { onAbrirGasto(g) }) }
+                    } else {
+                        // Todos, agrupados por día y con el total de cada día.
+                        ordenados.groupBy { aFechaLocal(it.fecha) }.forEach { (dia, lista) ->
+                            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) {
+                                Text(
+                                    dia.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", LOCALE_ES)).mayuscula(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "−" + euros(lista.sumOf { it.importeCentimos ?: 0L }),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            lista.forEach { g -> FilaMovimiento(g, porClave[g.categoria], onClick = { onAbrirGasto(g) }) }
+                        }
+                    }
+                    if (ordenados.size > 4) {
+                        TextButton(onClick = { verTodos = !verTodos }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (verTodos) "Ver menos" else "Ver todos (${ordenados.size})")
                         }
                     }
                 }

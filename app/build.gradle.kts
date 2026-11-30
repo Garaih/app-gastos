@@ -19,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = codigoVersion
-        versionName = "0.9.0"
+        versionName = "0.10.0"
     }
 
     // En GitHub Actions se firma con la clave de depuración del PC de Javier (secreto),
@@ -72,6 +72,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.work.runtime)
+    // Lectura de texto de capturas en el propio móvil (modelo incluido, sin conexión).
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
 }

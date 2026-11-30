@@ -69,6 +69,7 @@ private sealed interface Pantalla {
     data object Buscar : Pantalla
     data object Categorias : Pantalla
     data object Recurrentes : Pantalla
+    data object Cotejo : Pantalla
     data class EditarCategoria(val categoria: Categoria?) : Pantalla
     data object Permisos : Pantalla
     data object Diagnostico : Pantalla
@@ -99,6 +100,9 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
     var saldoInicial by remember { mutableStateOf(preferencias.saldoInicial) }
     var inicioSaldo by remember { mutableStateOf(preferencias.inicioSaldo) }
     var dialogoSaldo by remember { mutableStateOf(false) }
+    val estadoCotejo = remember { EstadoCotejo() }
+    /** Pantalla a la que volver al terminar de editar un gasto (p. ej. el cotejo). */
+    var volverA by remember { mutableStateOf<Pantalla?>(null) }
     val mapaPresupuestos = presupuestos.associate { it.categoria to it.limiteCentimos }
     val scope = rememberCoroutineScope()
 
@@ -120,6 +124,12 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
 
     fun volver() {
         confirmarBorrado = false
+        val destino = volverA
+        if (pantalla is Pantalla.Editar && destino != null) {
+            volverA = null
+            pantalla = destino
+            return
+        }
         pantalla = when (pantalla) {
             is Pantalla.EditarCategoria -> Pantalla.Categorias
             Pantalla.Analisis, Pantalla.Ahorro -> Pantalla.Inicio
@@ -133,10 +143,11 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
         Pantalla.Inicio -> "Resumen"
         Pantalla.Analisis -> "Análisis"
         Pantalla.Ahorro -> "Ahorro e inversiones"
-        is Pantalla.Editar -> if (p.gasto == null) "Nuevo gasto" else "Editar gasto"
+        is Pantalla.Editar -> if (p.gasto == null || p.gasto.id == 0L) "Nuevo gasto" else "Editar gasto"
         Pantalla.Buscar -> "Buscar"
         Pantalla.Categorias -> "Categorías"
         Pantalla.Recurrentes -> "Fijos y suscripciones"
+        Pantalla.Cotejo -> "Cotejar con el banco"
         is Pantalla.EditarCategoria -> if (p.categoria == null) "Nueva categoría" else "Editar categoría"
         Pantalla.Permisos -> "Permisos"
         Pantalla.Diagnostico -> "Diagnóstico de captura"
@@ -158,7 +169,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 },
                 actions = {
                     val p = pantalla
-                    if ((p is Pantalla.Editar && p.gasto != null) || (p is Pantalla.EditarCategoria && p.categoria != null)) {
+                    if ((p is Pantalla.Editar && p.gasto != null && p.gasto.id != 0L) || (p is Pantalla.EditarCategoria && p.categoria != null)) {
                         IconButton(onClick = { confirmarBorrado = true }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Borrar")
                         }
@@ -189,6 +200,11 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                                 text = { Text("Inicio del periodo: día $diaInicio") },
                                 leadingIcon = { Icon(Icons.Filled.DateRange, contentDescription = null) },
                                 onClick = { menuAbierto = false; dialogoPeriodo = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Cotejar con capturas del banco") },
+                                leadingIcon = { Text("🧾") },
+                                onClick = { menuAbierto = false; pantalla = Pantalla.Cotejo },
                             )
                             DropdownMenuItem(
                                 text = { Text("Saldo acumulado") },
@@ -280,6 +296,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 onAbrirGasto = { pantalla = Pantalla.Editar(it) },
                 onIrAhorro = { pantalla = Pantalla.Ahorro; pestana = Pantalla.Ahorro },
                 onIrFijos = { pantalla = Pantalla.Recurrentes },
+                onCotejar = { pantalla = Pantalla.Cotejo },
                 modifier = mod,
             )
             Pantalla.Analisis -> PantallaAnalisis(
@@ -340,6 +357,24 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 gastos = gastos,
                 categorias = categorias,
                 onAbrirGasto = { pantalla = Pantalla.Editar(it) },
+                modifier = mod,
+            )
+            Pantalla.Cotejo -> PantallaCotejo(
+                estado = estadoCotejo,
+                gastos = gastos,
+                onAnadir = { m ->
+                    scope.launch {
+                        val g = gastoDesdeMovimiento(m)
+                        val sug = repositorio.sugerencia(g.comercio)
+                        repositorio.guardar(g.copy(categoria = sug?.categoria, subcategoria = sug?.subcategoria), false)
+                    }
+                },
+                onRevisar = { m ->
+                    estadoCotejo.anadidos = estadoCotejo.anadidos + m
+                    volverA = Pantalla.Cotejo
+                    pantalla = Pantalla.Editar(gastoDesdeMovimiento(m))
+                },
+                onAbrirGasto = { volverA = Pantalla.Cotejo; pantalla = Pantalla.Editar(it) },
                 modifier = mod,
             )
             Pantalla.Recurrentes -> PantallaRecurrentes(
