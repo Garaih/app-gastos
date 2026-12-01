@@ -80,8 +80,11 @@ object ParserCartera {
     )
     private val INGRESO = Regex("""(?i)(\bhas recibido (?:un|una) (?:bizum|transferencia|ingreso|abono)\b|\babono en tu cuenta\b|\bingreso recibido\b)""")
     private val GASTO = Regex("""(?i)(\bhas pagado\b|\bhas enviado\b|\bhas hecho un pago\b|\bcompra\b|\bretenci[oó]n\b|\bcargo\b)""")
-    private val BIZUM_RECIBIDO = Regex("""(?i)^\s*(.+?)\s+te ha enviado un bizum de .+?(?:\s+por\s+(.+?))?(?:\.\s|\.?$|\s+pulsa)""")
-    private val BIZUM_ENVIADO = Regex("""(?i)has enviado un bizum de .+?\s+a\s+(.+?)(?:\s+por\s+(.+?))?(?:\.\s|\.?$|\s+pulsa)""")
+    // Primero con "por <motivo>" (el nombre llega hasta " por "); si no, sin motivo.
+    private val FIN = """(?:\.\s|\.?$|\s+pulsa)"""
+    private val BIZUM_RECIBIDO = Regex("""(?i)^\s*(.+?)\s+te ha enviado un bizum de \S+(?:\s+(?:EUR|€))?(?:\s+por\s+(.+?))?$FIN""")
+    private val BIZUM_ENVIADO_POR = Regex("""(?i)has enviado un bizum de \S+(?:\s+(?:EUR|€))?\s+a\s+(.+?)\s+por\s+(.+?)$FIN""")
+    private val BIZUM_ENVIADO = Regex("""(?i)has enviado un bizum de \S+(?:\s+(?:EUR|€))?\s+a\s+(.+?)$FIN""")
 
     /** true si el aviso es dinero que entra. Un aviso que dice "has pagado/enviado" nunca lo es. */
     fun esIngreso(titulo: String, cuerpo: String): Boolean {
@@ -96,8 +99,9 @@ object ParserCartera {
         BIZUM_RECIBIDO.find(linea)?.let { m ->
             return "Bizum de ${m.groupValues[1].trim()}" + m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
         }
-        BIZUM_ENVIADO.find(linea)?.let { m ->
-            return "Bizum a ${m.groupValues[1].trim()}" + m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+        (BIZUM_ENVIADO_POR.find(linea) ?: BIZUM_ENVIADO.find(linea))?.let { m ->
+            val motivo = m.groupValues.getOrNull(2)?.trim().orEmpty()
+            return "Bizum a ${m.groupValues[1].trim()}" + motivo.takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
         }
         return null
     }
