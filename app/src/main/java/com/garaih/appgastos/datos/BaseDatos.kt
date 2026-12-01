@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Gasto::class, ReglaCategoria::class, Categoria::class,
         Presupuesto::class, Objetivo::class, Inversion::class, Ingreso::class, IngresoFijo::class, Recurrente::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class BaseDatos : RoomDatabase() {
@@ -97,6 +97,13 @@ abstract class BaseDatos : RoomDatabase() {
             }
         }
 
+        private val MIGRACION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `ingresos` ADD COLUMN `claveOrigen` TEXT")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_ingresos_claveOrigen` ON `ingresos` (`claveOrigen`)")
+            }
+        }
+
         private fun crearTablaCategorias(db: SupportSQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `categorias` (`clave` TEXT NOT NULL, `nombre` TEXT NOT NULL, " +
@@ -128,7 +135,7 @@ abstract class BaseDatos : RoomDatabase() {
                 instancia ?: Room.databaseBuilder(
                     context.applicationContext, BaseDatos::class.java, "gastos.db"
                 )
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8)
                     .addCallback(AL_CREAR)
                     .build().also { instancia = it }
             }

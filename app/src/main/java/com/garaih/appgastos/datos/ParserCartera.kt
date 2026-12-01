@@ -16,6 +16,8 @@ object ParserCartera {
         val comercio: String?,
         val tarjeta: String?,
         val importeExtranjero: String? = null,
+        /** El aviso es dinero que entra (Bizum recibido, devolución, abono...), no un gasto. */
+        val esIngreso: Boolean = false,
     ) {
         val interpretado: Boolean get() = importeCentimos != null
     }
@@ -54,18 +56,51 @@ object ParserCartera {
                 ?.firstOrNull { it.isNotEmpty() && buscarImporte(it) == null && !GENERICO.containsMatchIn(it) }
         }
 
+        // Bizum: el comercio es la persona (y el concepto, si lo hay).
+        val bizum = conceptoBizum(cuerpo)
+        val esIngreso = esIngreso(titulo.orEmpty(), cuerpo)
+
         return Resultado(
             importeCentimos = if (enEuros) importe?.first else null,
             moneda = importe?.second ?: "EUR",
-            comercio = comercio,
+            comercio = bizum ?: comercio,
+            esIngreso = esIngreso,
             tarjeta = tarjeta,
             importeExtranjero = if (importe != null && !enEuros) "%d,%02d %s".format(importe.first / 100, importe.first % 100, importe.second) else null,
         )
     }
 
     private val GENERICO = Regex(
-        """(?i)\b(santander|compra|pago|tarjeta|cargo|operaci[oó]n|movimiento|wallet|aviso|alerta)\b"""
+        """(?i)\b(santander|compra|pago|tarjeta|cargo|operaci[oó]n|movimiento|wallet|aviso|alerta|bizum|recibido|enviado|transferencia)\b"""
     )
+
+    /** Señales claras de dinero que entra (ganan aunque el texto mencione la compra original). */
+    private val INGRESO_SEGURO = Regex(
+        """(?i)(\bte ha(?:n)? enviado un bizum\b|\bbizum recibido\b|\bdevoluci[oó]n\b|\breembolso\b|\bte han devuelto\b|\bte han ingresado\b|\btransferencia recibida\b)"""
+    )
+    private val INGRESO = Regex("""(?i)(\bhas recibido (?:un|una) (?:bizum|transferencia|ingreso|abono)\b|\babono en tu cuenta\b|\bingreso recibido\b)""")
+    private val GASTO = Regex("""(?i)(\bhas pagado\b|\bhas enviado\b|\bhas hecho un pago\b|\bcompra\b|\bretenci[oó]n\b|\bcargo\b)""")
+    private val BIZUM_RECIBIDO = Regex("""(?i)^\s*(.+?)\s+te ha enviado un bizum de .+?(?:\s+por\s+(.+?))?(?:\.\s|\.?$|\s+pulsa)""")
+    private val BIZUM_ENVIADO = Regex("""(?i)has enviado un bizum de .+?\s+a\s+(.+?)(?:\s+por\s+(.+?))?(?:\.\s|\.?$|\s+pulsa)""")
+
+    /** true si el aviso es dinero que entra. Un aviso que dice "has pagado/enviado" nunca lo es. */
+    fun esIngreso(titulo: String, cuerpo: String): Boolean {
+        val todo = "$titulo\n$cuerpo"
+        if (INGRESO_SEGURO.containsMatchIn(todo)) return true
+        return INGRESO.containsMatchIn(todo) && !GASTO.containsMatchIn(todo)
+    }
+
+    /** "Ana P. te ha enviado un BIZUM de 50.00 EUR por cena." -> "Bizum de Ana P. · cena". */
+    internal fun conceptoBizum(cuerpo: String): String? {
+        val linea = cuerpo.replace("\n", " ")
+        BIZUM_RECIBIDO.find(linea)?.let { m ->
+            return "Bizum de ${m.groupValues[1].trim()}" + m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+        }
+        BIZUM_ENVIADO.find(linea)?.let { m ->
+            return "Bizum a ${m.groupValues[1].trim()}" + m.groupValues[2].trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
+        }
+        return null
+    }
     private val EN_COMERCIO = Regex("""(?i)\ben\s+(?!con\b)(\S.*?)(?=\s+(?:con|el|por|desde|a las|mediante)\b|[.,;(]|$)""")
 
     /** "Compra de 12,34 € en MERCADONA con tu tarjeta" -> "MERCADONA". */

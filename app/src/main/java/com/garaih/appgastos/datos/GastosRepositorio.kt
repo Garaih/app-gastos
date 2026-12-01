@@ -167,6 +167,18 @@ class GastosRepositorio(
         origen: String = Gasto.ORIGEN_CARTERA,
     ): Boolean {
         val r = ParserCartera.interpretar(n.titulo, n.texto, n.textoGrande, n.subTexto)
+        if (r.esIngreso) {
+            // Dinero que entra (Bizum recibido, devolución...): suma, no resta.
+            val importe = r.importeCentimos ?: return false
+            return finanzas.insertarIngresoSiNuevo(
+                Ingreso(
+                    fecha = n.momento,
+                    importeCentimos = importe,
+                    concepto = r.comercio ?: n.titulo?.trim()?.takeIf { it.isNotEmpty() } ?: "Ingreso",
+                    claveOrigen = claveOrigen,
+                )
+            ) != -1L
+        }
         val comercio = r.comercio ?: Duplicados.SIN_COMERCIO
         val sug = if (r.comercio != null) sugerencia(comercio) else null
         val crudo = listOfNotNull(n.titulo, n.texto, n.textoGrande, n.subTexto).joinToString(" | ")

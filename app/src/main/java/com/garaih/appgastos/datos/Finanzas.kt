@@ -3,6 +3,7 @@ package com.garaih.appgastos.datos
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -44,13 +45,15 @@ data class Inversion(
     }
 }
 
-/** Ingreso (nómina, extra...). */
-@Entity(tableName = "ingresos")
+/** Ingreso (nómina, extra, Bizum recibido...). */
+@Entity(tableName = "ingresos", indices = [Index(value = ["claveOrigen"], unique = true)])
 data class Ingreso(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val fecha: Long,
     val importeCentimos: Long,
     val concepto: String,
+    /** Notificación de la que viene (para no apuntarlo dos veces). Null si se añadió a mano. */
+    val claveOrigen: String? = null,
 )
 
 /**
@@ -106,6 +109,8 @@ interface FinanzasDao {
 
     @Query("SELECT * FROM ingresos ORDER BY fecha DESC") fun ingresos(): Flow<List<Ingreso>>
     @Insert suspend fun insertarIngreso(i: Ingreso): Long
+    /** -1 si ya existía (misma notificación). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun insertarIngresoSiNuevo(i: Ingreso): Long
     @Update suspend fun actualizarIngreso(i: Ingreso)
     @Delete suspend fun borrarIngreso(i: Ingreso)
 }

@@ -215,17 +215,25 @@ fun PantallaInicio(
         } else {
             item {
                 var verTodos by rememberSaveable(periodo) { mutableStateOf(false) }
-                val ordenados = delPeriodo.sortedByDescending { it.fecha }
+                // Gastos e ingresos del periodo juntos, del más reciente al más antiguo.
+                val ingresosPeriodo = ingresos.filter { periodo.contiene(aFechaLocal(it.fecha)) }
+                val ordenados: List<Any> = (delPeriodo.map { it.fecha to (it as Any) } + ingresosPeriodo.map { it.fecha to (it as Any) })
+                    .sortedByDescending { it.first }.map { it.second }
+                fun fechaDe(x: Any) = if (x is Gasto) x.fecha else (x as Ingreso).fecha
+                @Composable fun Fila(x: Any) {
+                    if (x is Gasto) FilaMovimiento(x, porClave[x.categoria], onClick = { onAbrirGasto(x) })
+                    else FilaIngreso(x as Ingreso, onClick = onIrAhorro)
+                }
                 Seccion(
                     if (verTodos) "Movimientos del periodo" else "Últimos movimientos",
                     modifier = Modifier.animateContentSize(),
                     accion = { TextButton(onClick = onCotejar) { Text("Cotejar") } },
                 ) {
                     if (!verTodos) {
-                        ordenados.take(4).forEach { g -> FilaMovimiento(g, porClave[g.categoria], onClick = { onAbrirGasto(g) }) }
+                        ordenados.take(4).forEach { Fila(it) }
                     } else {
                         // Todos, agrupados por día y con el total de cada día.
-                        ordenados.groupBy { aFechaLocal(it.fecha) }.forEach { (dia, lista) ->
+                        ordenados.groupBy { aFechaLocal(fechaDe(it)) }.forEach { (dia, lista) ->
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) {
                                 Text(
                                     dia.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", LOCALE_ES)).mayuscula(),
@@ -233,13 +241,14 @@ fun PantallaInicio(
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.weight(1f),
                                 )
+                                val neto = lista.sumOf { if (it is Gasto) -(it.importeCentimos ?: 0L) else (it as Ingreso).importeCentimos }
                                 Text(
-                                    "−" + euros(lista.sumOf { it.importeCentimos ?: 0L }),
+                                    (if (neto >= 0) "+" else "−") + euros(kotlin.math.abs(neto)),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            lista.forEach { g -> FilaMovimiento(g, porClave[g.categoria], onClick = { onAbrirGasto(g) }) }
+                            lista.forEach { Fila(it) }
                         }
                     }
                     if (ordenados.size > 4) {
@@ -264,6 +273,26 @@ private fun TituloSeccion(texto: String) {
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 4.dp, start = 4.dp),
     )
+}
+
+/** Ingreso en la lista de movimientos (en verde, suma). */
+@Composable
+private fun FilaIngreso(i: Ingreso, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape).background(VERDE.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) { Text("💶", fontSize = 18.sp) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(i.concepto, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${fechaHora(i.fecha)} · ingreso", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("+" + euros(i.importeCentimos), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = VERDE)
+    }
 }
 
 /** Fila compacta con icono de categoría, para "Últimos movimientos". */
