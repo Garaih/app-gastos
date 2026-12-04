@@ -26,6 +26,8 @@ data class Categoria(
     val orden: Int,
     val subcategorias: String = "",
     val palabrasClave: String = "",
+    /** Parte del plan a la que cuenta: necesidad, capricho o ahorro ([TipoGasto]). */
+    val tipo: String = TipoGasto.NECESIDAD,
 ) {
     fun listaSubcategorias(): List<Subcategoria> = decodificarSubcategorias(subcategorias)
     fun listaPalabras(): List<String> = decodificarPalabras(palabrasClave)
@@ -130,5 +132,5 @@ object CategoriasIniciales {
             """.trimIndent(),
         ),
         Categoria("otros", "Otros", "🧾", 0xFF64748B, 8),
-    )
+    ).map { it.copy(tipo = TipoGasto.INICIALES[it.clave] ?: TipoGasto.NECESIDAD) }
 }

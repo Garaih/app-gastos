@@ -43,7 +43,32 @@ class Preferencias(context: Context) {
         get() = prefs.getInt(CLAVE_INICIO_SALDO, 0)
         set(valor) = prefs.edit().putInt(CLAVE_INICIO_SALDO, valor).apply()
 
+    /** Plan de economía doméstica: porcentajes de necesidades, caprichos y ahorro. */
+    var reparto: Reparto
+        get() = Reparto.con(prefs.getInt(CLAVE_PLAN_NEC, 50), prefs.getInt(CLAVE_PLAN_CAP, 30))
+        set(valor) = prefs.edit().putInt(CLAVE_PLAN_NEC, valor.necesidades).putInt(CLAVE_PLAN_CAP, valor.caprichos).apply()
+
+    /** Sueldo sobre el que se calcula el plan (céntimos); 0 = ingresos reales del periodo. */
+    var ingresoReferencia: Long
+        get() = prefs.getLong(CLAVE_PLAN_REF, 0L)
+        set(valor) = prefs.edit().putLong(CLAVE_PLAN_REF, valor.coerceAtLeast(0L)).apply()
+
+    /** Avisar con un resumen al cerrar cada periodo. */
+    var avisoCierre: Boolean
+        get() = prefs.getBoolean(CLAVE_AVISO_CIERRE, true)
+        set(valor) = prefs.edit().putBoolean(CLAVE_AVISO_CIERRE, valor).apply()
+
+    /** Último periodo cerrado (AAAAMM) del que ya se avisó. */
+    var ultimoCierreAvisado: Int
+        get() = prefs.getInt(CLAVE_ULTIMO_CIERRE, 0)
+        set(valor) = prefs.edit().putInt(CLAVE_ULTIMO_CIERRE, valor).apply()
+
     private companion object {
+        const val CLAVE_PLAN_NEC = "plan_necesidades"
+        const val CLAVE_PLAN_CAP = "plan_caprichos"
+        const val CLAVE_PLAN_REF = "plan_ingreso_referencia"
+        const val CLAVE_AVISO_CIERRE = "aviso_cierre"
+        const val CLAVE_ULTIMO_CIERRE = "ultimo_cierre_avisado"
         const val CLAVE_SALDO_INICIAL = "saldo_inicial"
         const val CLAVE_INICIO_SALDO = "inicio_saldo"
         const val CLAVE_CONECTADO = "lector_conectado"

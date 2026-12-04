@@ -128,6 +128,7 @@ fun PantallaEditarCategoria(
     var color by remember { mutableStateOf(categoria?.color ?: PALETA.first()) }
     var presupuesto by remember { mutableStateOf(importeEditable(presupuestoInicial)) }
     var palabras by remember { mutableStateOf(categoria?.listaPalabras()?.joinToString(", ") ?: "") }
+    var tipo by remember { mutableStateOf(categoria?.tipo ?: com.garaih.appgastos.datos.TipoGasto.NECESIDAD) }
     val subs = remember {
         mutableStateListOf<Pair<String, String>>().apply {
             categoria?.listaSubcategorias()?.forEach { add(it.nombre to it.palabras.joinToString(", ")) }
@@ -172,6 +173,8 @@ fun PantallaEditarCategoria(
                 )
             }
         }
+
+        SelectorTipoGasto(tipo) { tipo = it }
 
         CampoImporte(presupuesto, { presupuesto = it }, "Presupuesto por periodo (opcional)")
 
@@ -225,6 +228,7 @@ fun PantallaEditarCategoria(
                         orden = categoria?.orden ?: 0,
                         subcategorias = Categoria.codificarSubcategorias(lista),
                         palabrasClave = Categoria.decodificarPalabras(palabras).joinToString(","),
+                        tipo = tipo,
                     ),
                     centimosDe(presupuesto),
                 )

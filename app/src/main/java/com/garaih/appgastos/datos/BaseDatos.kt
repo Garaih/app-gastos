@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Gasto::class, ReglaCategoria::class, Categoria::class,
         Presupuesto::class, Objetivo::class, Inversion::class, Ingreso::class, IngresoFijo::class, Recurrente::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 abstract class BaseDatos : RoomDatabase() {
@@ -39,7 +39,7 @@ abstract class BaseDatos : RoomDatabase() {
                 db.execSQL("ALTER TABLE `gastos` ADD COLUMN `subcategoria` TEXT")
                 db.execSQL("ALTER TABLE `reglas_categoria` ADD COLUMN `subcategoria` TEXT")
                 crearTablaCategorias(db)
-                sembrarCategorias(db)
+                sembrarCategorias(db, conTipo = false)
             }
         }
 
@@ -104,6 +104,16 @@ abstract class BaseDatos : RoomDatabase() {
             }
         }
 
+        /** v0.11.0: cada categoría cuenta como necesidad, capricho o ahorro en el plan. */
+        private val MIGRACION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `categorias` ADD COLUMN `tipo` TEXT NOT NULL DEFAULT '${TipoGasto.NECESIDAD}'")
+                TipoGasto.INICIALES.forEach { (clave, tipo) ->
+                    db.execSQL("UPDATE `categorias` SET `tipo` = ? WHERE `clave` = ?", arrayOf<Any>(tipo, clave))
+                }
+            }
+        }
+
         private fun crearTablaCategorias(db: SupportSQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `categorias` (`clave` TEXT NOT NULL, `nombre` TEXT NOT NULL, " +
@@ -112,21 +122,31 @@ abstract class BaseDatos : RoomDatabase() {
             )
         }
 
-        private fun sembrarCategorias(db: SupportSQLiteDatabase) {
+        /** conTipo = false solo en la migración 2→3, cuando la tabla aún no tenía la columna `tipo`. */
+        private fun sembrarCategorias(db: SupportSQLiteDatabase, conTipo: Boolean) {
             CategoriasIniciales.lista.forEach { c ->
-                db.execSQL(
-                    "INSERT OR IGNORE INTO `categorias` " +
-                        "(`clave`,`nombre`,`emoji`,`color`,`orden`,`subcategorias`,`palabrasClave`) " +
-                        "VALUES (?,?,?,?,?,?,?)",
-                    arrayOf<Any>(c.clave, c.nombre, c.emoji, c.color, c.orden, c.subcategorias, c.palabrasClave)
-                )
+                if (conTipo) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `categorias` " +
+                            "(`clave`,`nombre`,`emoji`,`color`,`orden`,`subcategorias`,`palabrasClave`,`tipo`) " +
+                            "VALUES (?,?,?,?,?,?,?,?)",
+                        arrayOf<Any>(c.clave, c.nombre, c.emoji, c.color, c.orden, c.subcategorias, c.palabrasClave, c.tipo)
+                    )
+                } else {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `categorias` " +
+                            "(`clave`,`nombre`,`emoji`,`color`,`orden`,`subcategorias`,`palabrasClave`) " +
+                            "VALUES (?,?,?,?,?,?,?)",
+                        arrayOf<Any>(c.clave, c.nombre, c.emoji, c.color, c.orden, c.subcategorias, c.palabrasClave)
+                    )
+                }
             }
         }
 
         private val AL_CREAR = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 super.onCreate(db)
-                sembrarCategorias(db)
+                sembrarCategorias(db, conTipo = true)
             }
         }
 
@@ -135,7 +155,7 @@ abstract class BaseDatos : RoomDatabase() {
                 instancia ?: Room.databaseBuilder(
                     context.applicationContext, BaseDatos::class.java, "gastos.db"
                 )
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9)
                     .addCallback(AL_CREAR)
                     .build().also { instancia = it }
             }

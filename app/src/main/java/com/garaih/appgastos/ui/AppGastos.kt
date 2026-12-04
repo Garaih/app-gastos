@@ -63,6 +63,7 @@ import kotlin.math.roundToInt
 
 private sealed interface Pantalla {
     data object Inicio : Pantalla
+    data object Plan : Pantalla
     data object Analisis : Pantalla
     data object Ahorro : Pantalla
     data class Editar(val gasto: Gasto?) : Pantalla
@@ -75,7 +76,7 @@ private sealed interface Pantalla {
     data object Diagnostico : Pantalla
 }
 
-private val PESTANAS = listOf(Pantalla.Inicio, Pantalla.Analisis, Pantalla.Ahorro)
+private val PESTANAS = listOf(Pantalla.Inicio, Pantalla.Plan, Pantalla.Analisis, Pantalla.Ahorro)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,6 +97,9 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
         repositorio.generarRecurrentes()
         com.garaih.appgastos.recordatorios.Recordatorios.programar(context)
         com.garaih.appgastos.recordatorios.Recordatorios.revisar(context)
+    }
+    var ajustesPlan by remember {
+        mutableStateOf(AjustesPlan(preferencias.reparto, preferencias.ingresoReferencia, preferencias.avisoCierre))
     }
     var saldoInicial by remember { mutableStateOf(preferencias.saldoInicial) }
     var inicioSaldo by remember { mutableStateOf(preferencias.inicioSaldo) }
@@ -132,7 +136,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
         }
         pantalla = when (pantalla) {
             is Pantalla.EditarCategoria -> Pantalla.Categorias
-            Pantalla.Analisis, Pantalla.Ahorro -> Pantalla.Inicio
+            Pantalla.Plan, Pantalla.Analisis, Pantalla.Ahorro -> Pantalla.Inicio
             else -> pestana
         }
         if (pantalla in PESTANAS) pestana = pantalla
@@ -141,6 +145,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
 
     val titulo = when (val p = pantalla) {
         Pantalla.Inicio -> "Resumen"
+        Pantalla.Plan -> "Plan de economía"
         Pantalla.Analisis -> "Análisis"
         Pantalla.Ahorro -> "Ahorro e inversiones"
         is Pantalla.Editar -> if (p.gasto == null || p.gasto.id == 0L) "Nuevo gasto" else "Editar gasto"
@@ -254,6 +259,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest) {
                     listOf(
                         Triple(Pantalla.Inicio, "🏠", "Resumen"),
+                        Triple(Pantalla.Plan, "🎯", "Plan"),
                         Triple(Pantalla.Analisis, "📊", "Análisis"),
                         Triple(Pantalla.Ahorro, "🐷", "Ahorro"),
                     ).forEach { (destino, icono, nombre) ->
@@ -297,6 +303,24 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 onIrAhorro = { pantalla = Pantalla.Ahorro; pestana = Pantalla.Ahorro },
                 onIrFijos = { pantalla = Pantalla.Recurrentes },
                 onCotejar = { pantalla = Pantalla.Cotejo },
+                modifier = mod,
+            )
+            Pantalla.Plan -> PantallaPlan(
+                gastos = gastos,
+                categorias = categorias,
+                ingresos = ingresos,
+                ingresosFijos = ingresosFijos,
+                ajustes = ajustesPlan,
+                periodo = periodo,
+                onCambiarPeriodo = { periodo = it },
+                onGuardarAjustes = { a ->
+                    preferencias.reparto = a.reparto
+                    preferencias.ingresoReferencia = a.ingresoReferencia
+                    preferencias.avisoCierre = a.avisoCierre
+                    ajustesPlan = a
+                },
+                onCambiarTipo = { c, t -> scope.launch { repositorio.guardarCategoria(c.copy(tipo = t)) } },
+                onIrAhorro = { pantalla = Pantalla.Ahorro; pestana = Pantalla.Ahorro },
                 modifier = mod,
             )
             Pantalla.Analisis -> PantallaAnalisis(
