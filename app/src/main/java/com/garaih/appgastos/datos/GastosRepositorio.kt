@@ -10,7 +10,71 @@ class GastosRepositorio(
     private val categoriasDao: CategoriaDao,
     private val finanzas: FinanzasDao,
     private val recurrentesDao: RecurrenteDao,
+    private val movimientosDao: MovimientoDao,
 ) {
+    // ---------- Cotejo con el fichero del banco ----------
+
+    val movimientosBanco: Flow<List<MovimientoGuardado>> = movimientosDao.observarTodos()
+
+    /** Guarda los movimientos leídos. Devuelve (nuevos, ya importados antes). */
+    suspend fun importarMovimientos(lista: List<com.garaih.appgastos.cotejo.MovimientoBanco>): Pair<Int, Int> {
+        val ahora = System.currentTimeMillis()
+        val claves = com.garaih.appgastos.cotejo.Conciliacion.claves(lista)
+        val filas = lista.zip(claves).mapNotNull { (m, clave) ->
+            val fecha = m.fecha ?: return@mapNotNull null
+            MovimientoGuardado(
+                clave = clave,
+                dia = fecha.toEpochDay(),
+                importeCentimos = m.importeCentimos,
+                esIngreso = m.esIngreso,
+                concepto = m.concepto,
+                saldoCentimos = m.saldoCentimos,
+                estado = if (m.esIngreso) MovimientoGuardado.INGRESO else MovimientoGuardado.PENDIENTE,
+                importado = ahora,
+            )
+        }
+        val nuevos = movimientosDao.insertar(filas).count { it != -1L }
+        return nuevos to (filas.size - nuevos)
+    }
+
+    suspend fun unirMovimientos(pares: List<Pair<MovimientoGuardado, Gasto>>) =
+        movimientosDao.actualizar(pares.map { (m, g) -> m.copy(estado = MovimientoGuardado.COINCIDE, gastoId = g.id) })
+
+    /** Crea el gasto que falta a partir del movimiento del banco y los une. */
+    suspend fun anadirDesdeBanco(m: MovimientoGuardado) {
+        val comercio = com.garaih.appgastos.cotejo.Importador.limpiarConcepto(m.concepto)
+        val sug = sugerencia(comercio)
+        val fecha = java.time.LocalDate.ofEpochDay(m.dia).atTime(12, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val id = dao.insertar(
+            Gasto(
+                fecha = fecha,
+                importeCentimos = m.importeCentimos,
+                comercio = comercio,
+                origen = Gasto.ORIGEN_BANCO,
+                claveOrigen = "banco:" + m.clave,
+                categoria = sug?.categoria,
+                subcategoria = sug?.subcategoria,
+            )
+        )
+        if (id != -1L) movimientosDao.actualizar(m.copy(estado = MovimientoGuardado.ANADIDO, gastoId = id))
+    }
+
+    /** El importe bueno es el del banco: se corrige el gasto y se unen. */
+    suspend fun corregirConBanco(m: MovimientoGuardado, g: Gasto) {
+        dao.actualizar(g.copy(importeCentimos = m.importeCentimos, interpretado = true, textoCrudo = null))
+        movimientosDao.actualizar(m.copy(estado = MovimientoGuardado.CORREGIDO, gastoId = g.id))
+    }
+
+    /** Une el movimiento con un gasto ya existente aunque el importe no coincida (se deja el de la app). */
+    suspend fun unirSinCorregir(m: MovimientoGuardado, g: Gasto) =
+        movimientosDao.actualizar(m.copy(estado = MovimientoGuardado.COINCIDE, gastoId = g.id))
+
+    suspend fun ignorarMovimiento(m: MovimientoGuardado) =
+        movimientosDao.actualizar(m.copy(estado = MovimientoGuardado.IGNORADO, gastoId = null))
+
+    suspend fun borrarCotejo() = movimientosDao.borrarTodos()
+
     val recurrentes: Flow<List<Recurrente>> = recurrentesDao.observarTodos()
 
     /** Apunta los cargos de gastos recurrentes que tocan hasta hoy. Se llama al abrir la app. */
@@ -280,7 +344,7 @@ class GastosRepositorio(
     companion object {
         fun de(context: Context): GastosRepositorio {
             val db = BaseDatos.obtener(context)
-            return GastosRepositorio(db.gastoDao(), db.reglaDao(), db.categoriaDao(), db.finanzasDao(), db.recurrenteDao())
+            return GastosRepositorio(db.gastoDao(), db.reglaDao(), db.categoriaDao(), db.finanzasDao(), db.recurrenteDao(), db.movimientoDao())
         }
     }
 }

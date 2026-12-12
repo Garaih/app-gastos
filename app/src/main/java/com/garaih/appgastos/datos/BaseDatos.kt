@@ -10,9 +10,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         Gasto::class, ReglaCategoria::class, Categoria::class,
-        Presupuesto::class, Objetivo::class, Inversion::class, Ingreso::class, IngresoFijo::class, Recurrente::class,
+        Presupuesto::class, Objetivo::class, Inversion::class, Ingreso::class, IngresoFijo::class, Recurrente::class, MovimientoGuardado::class,
     ],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 abstract class BaseDatos : RoomDatabase() {
@@ -21,6 +21,7 @@ abstract class BaseDatos : RoomDatabase() {
     abstract fun categoriaDao(): CategoriaDao
     abstract fun finanzasDao(): FinanzasDao
     abstract fun recurrenteDao(): RecurrenteDao
+    abstract fun movimientoDao(): MovimientoDao
 
     companion object {
         @Volatile private var instancia: BaseDatos? = null
@@ -114,6 +115,19 @@ abstract class BaseDatos : RoomDatabase() {
             }
         }
 
+        /** v0.12.0: movimientos importados del fichero del banco y su estado de cotejo. */
+        private val MIGRACION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `movimientos_banco` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`clave` TEXT NOT NULL, `dia` INTEGER NOT NULL, `importeCentimos` INTEGER NOT NULL, " +
+                        "`esIngreso` INTEGER NOT NULL, `concepto` TEXT NOT NULL, `saldoCentimos` INTEGER, " +
+                        "`estado` TEXT NOT NULL, `gastoId` INTEGER, `importado` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_movimientos_banco_clave` ON `movimientos_banco` (`clave`)")
+            }
+        }
+
         private fun crearTablaCategorias(db: SupportSQLiteDatabase) {
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS `categorias` (`clave` TEXT NOT NULL, `nombre` TEXT NOT NULL, " +
@@ -155,7 +169,7 @@ abstract class BaseDatos : RoomDatabase() {
                 instancia ?: Room.databaseBuilder(
                     context.applicationContext, BaseDatos::class.java, "gastos.db"
                 )
-                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9)
+                    .addMigrations(MIGRACION_1_2, MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7, MIGRACION_7_8, MIGRACION_8_9, MIGRACION_9_10)
                     .addCallback(AL_CREAR)
                     .build().also { instancia = it }
             }

@@ -71,6 +71,7 @@ private sealed interface Pantalla {
     data object Categorias : Pantalla
     data object Recurrentes : Pantalla
     data object Cotejo : Pantalla
+    data object CotejoCapturas : Pantalla
     data class EditarCategoria(val categoria: Categoria?) : Pantalla
     data object Permisos : Pantalla
     data object Diagnostico : Pantalla
@@ -80,7 +81,12 @@ private val PESTANAS = listOf(Pantalla.Inicio, Pantalla.Plan, Pantalla.Analisis,
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
+fun AppGastos(
+    permisoConcedido: Boolean,
+    carteraInstalada: Boolean,
+    ficheroCompartido: android.net.Uri? = null,
+    onFicheroUsado: () -> Unit = {},
+) {
     val context = LocalContext.current
     val repositorio = remember { GastosRepositorio.de(context) }
     val preferencias = remember { Preferencias(context) }
@@ -105,6 +111,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
     var inicioSaldo by remember { mutableStateOf(preferencias.inicioSaldo) }
     var dialogoSaldo by remember { mutableStateOf(false) }
     val estadoCotejo = remember { EstadoCotejo() }
+    val estadoImportacion = remember { EstadoImportacion() }
     /** Pantalla a la que volver al terminar de editar un gasto (p. ej. el cotejo). */
     var volverA by remember { mutableStateOf<Pantalla?>(null) }
     val mapaPresupuestos = presupuestos.associate { it.categoria to it.limiteCentimos }
@@ -127,6 +134,14 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
 
     val enPestana = pantalla in PESTANAS
 
+    // Fichero de movimientos compartido desde otra app (Santander, Archivos...): se importa y se abre el cotejo.
+    LaunchedEffect(ficheroCompartido) {
+        val uri = ficheroCompartido ?: return@LaunchedEffect
+        pantalla = Pantalla.Cotejo
+        importarFichero(context, uri, repositorio, estadoImportacion)
+        onFicheroUsado()
+    }
+
     fun volver() {
         confirmarBorrado = false
         val destino = volverA
@@ -137,6 +152,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
         }
         pantalla = when (pantalla) {
             is Pantalla.EditarCategoria -> Pantalla.Categorias
+            Pantalla.CotejoCapturas -> Pantalla.Cotejo
             Pantalla.Plan, Pantalla.Analisis, Pantalla.Ahorro -> Pantalla.Inicio
             else -> pestana
         }
@@ -154,6 +170,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
         Pantalla.Categorias -> "Categorías"
         Pantalla.Recurrentes -> "Fijos y suscripciones"
         Pantalla.Cotejo -> "Cotejar con el banco"
+        Pantalla.CotejoCapturas -> "Cotejar con capturas"
         is Pantalla.EditarCategoria -> if (p.categoria == null) "Nueva categoría" else "Editar categoría"
         Pantalla.Permisos -> "Permisos"
         Pantalla.Diagnostico -> "Diagnóstico de captura"
@@ -208,7 +225,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                                 onClick = { menuAbierto = false; dialogoPeriodo = true },
                             )
                             DropdownMenuItem(
-                                text = { Text("Cotejar con capturas del banco") },
+                                text = { Text("Cotejar con el banco") },
                                 leadingIcon = { Text("🧾") },
                                 onClick = { menuAbierto = false; pantalla = Pantalla.Cotejo },
                             )
@@ -386,7 +403,16 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 onAbrirGasto = { volverA = Pantalla.Buscar; pantalla = Pantalla.Editar(it) },
                 modifier = mod,
             )
-            Pantalla.Cotejo -> PantallaCotejo(
+            Pantalla.Cotejo -> PantallaConciliar(
+                repositorio = repositorio,
+                gastos = gastos,
+                estadoImportacion = estadoImportacion,
+                onRevisar = { volverA = Pantalla.Cotejo; pantalla = Pantalla.Editar(it) },
+                onAbrirGasto = { volverA = Pantalla.Cotejo; pantalla = Pantalla.Editar(it) },
+                onCapturas = { pantalla = Pantalla.CotejoCapturas },
+                modifier = mod,
+            )
+            Pantalla.CotejoCapturas -> PantallaCotejo(
                 estado = estadoCotejo,
                 gastos = gastos,
                 onAnadir = { m ->
@@ -398,10 +424,10 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
                 },
                 onRevisar = { m ->
                     estadoCotejo.anadidos = estadoCotejo.anadidos + m
-                    volverA = Pantalla.Cotejo
+                    volverA = Pantalla.CotejoCapturas
                     pantalla = Pantalla.Editar(gastoDesdeMovimiento(m))
                 },
-                onAbrirGasto = { volverA = Pantalla.Cotejo; pantalla = Pantalla.Editar(it) },
+                onAbrirGasto = { volverA = Pantalla.CotejoCapturas; pantalla = Pantalla.Editar(it) },
                 modifier = mod,
             )
             Pantalla.Recurrentes -> PantallaRecurrentes(
@@ -597,6 +623,7 @@ private fun claveEstado(p: Pantalla): String? = when (p) {
     Pantalla.Ahorro -> "ahorro"
     Pantalla.Buscar -> "buscar"
     Pantalla.Cotejo -> "cotejo"
+    Pantalla.CotejoCapturas -> "cotejo-capturas"
     Pantalla.Recurrentes -> "recurrentes"
     Pantalla.Categorias -> "categorias"
     else -> null

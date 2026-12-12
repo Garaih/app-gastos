@@ -1,6 +1,9 @@
 package com.garaih.appgastos
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import androidx.core.content.IntentCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,15 +18,37 @@ class MainActivity : ComponentActivity() {
 
     private var permisoConcedido by mutableStateOf(false)
     private var carteraInstalada by mutableStateOf(false)
+    /** Fichero de movimientos compartido con la app (o abierto con ella). */
+    private var ficheroCompartido by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) recibirFichero(intent)
         setContent {
             AppGastosTheme {
-                AppGastos(permisoConcedido = permisoConcedido, carteraInstalada = carteraInstalada)
+                AppGastos(
+                    permisoConcedido = permisoConcedido,
+                    carteraInstalada = carteraInstalada,
+                    ficheroCompartido = ficheroCompartido,
+                    onFicheroUsado = { ficheroCompartido = null },
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        recibirFichero(intent)
+    }
+
+    private fun recibirFichero(intent: Intent?) {
+        val uri = when (intent?.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+        if (uri != null) ficheroCompartido = uri
     }
 
     override fun onResume() {

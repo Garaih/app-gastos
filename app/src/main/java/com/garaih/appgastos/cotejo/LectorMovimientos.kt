@@ -17,6 +17,8 @@ data class MovimientoBanco(
     val concepto: String,
     val importeCentimos: Long,
     val esIngreso: Boolean,
+    /** Saldo de la cuenta tras el movimiento, si el fichero lo trae. */
+    val saldoCentimos: Long? = null,
 )
 
 /**

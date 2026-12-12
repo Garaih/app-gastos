@@ -43,6 +43,11 @@ class Preferencias(context: Context) {
         get() = prefs.getInt(CLAVE_INICIO_SALDO, 0)
         set(valor) = prefs.edit().putInt(CLAVE_INICIO_SALDO, valor).apply()
 
+    /** Gastos que no están en el banco pero son correctos (efectivo, otra tarjeta): no se vuelven a señalar. */
+    var gastosCotejoCorrectos: Set<Long>
+        get() = prefs.getStringSet(CLAVE_COTEJO_OK, emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
+        set(valor) = prefs.edit().putStringSet(CLAVE_COTEJO_OK, valor.map { it.toString() }.toSet()).apply()
+
     /** Plan de economía doméstica: porcentajes de necesidades, caprichos y ahorro. */
     var reparto: Reparto
         get() = Reparto.con(prefs.getInt(CLAVE_PLAN_NEC, 50), prefs.getInt(CLAVE_PLAN_CAP, 30))
@@ -64,6 +69,7 @@ class Preferencias(context: Context) {
         set(valor) = prefs.edit().putInt(CLAVE_ULTIMO_CIERRE, valor).apply()
 
     private companion object {
+        const val CLAVE_COTEJO_OK = "cotejo_gastos_correctos"
         const val CLAVE_PLAN_NEC = "plan_necesidades"
         const val CLAVE_PLAN_CAP = "plan_caprichos"
         const val CLAVE_PLAN_REF = "plan_ingreso_referencia"

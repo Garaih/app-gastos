@@ -233,6 +233,7 @@ fun PantallaEditarGasto(
                     Gasto.ORIGEN_MANUAL -> "añadido a mano"
                     Gasto.ORIGEN_SANTANDER -> "aviso de Santander" + (gasto.tarjeta?.let { " (tarjeta ••$it)" } ?: "")
                     Gasto.ORIGEN_CORREO -> "recibo por correo"
+                    Gasto.ORIGEN_BANCO -> "movimientos del banco (importado)"
                     Gasto.ORIGEN_RECURRENTE -> "gasto recurrente"
                     else -> gasto.origen
                 },
