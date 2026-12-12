@@ -109,6 +109,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
     var volverA by remember { mutableStateOf<Pantalla?>(null) }
     val mapaPresupuestos = presupuestos.associate { it.categoria to it.limiteCentimos }
     val scope = rememberCoroutineScope()
+    val estados = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
 
     var pantalla by remember { mutableStateOf<Pantalla>(Pantalla.Inicio) }
     var pestana by remember { mutableStateOf<Pantalla>(Pantalla.Inicio) }
@@ -287,6 +288,8 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
         val inicioPeriodo = if (inicioSaldo > 0) Periodo(java.time.YearMonth.of(inicioSaldo / 100, inicioSaldo % 100), diaInicio)
             else com.garaih.appgastos.datos.Saldo.inicioAutomatico(diaInicio, ingresos, ingresosFijos, ::aFechaLocal)
         val saldo = com.garaih.appgastos.datos.Saldo.calcular(periodo, inicioPeriodo, saldoInicial, gastos, ingresos, ingresosFijos, ::aFechaLocal)
+        val claveEstado = claveEstado(pantalla)
+        val contenido: @Composable () -> Unit = {
         when (val p = pantalla) {
             Pantalla.Inicio -> PantallaInicio(
                 gastos = gastos,
@@ -380,7 +383,7 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
             Pantalla.Buscar -> PantallaBuscar(
                 gastos = gastos,
                 categorias = categorias,
-                onAbrirGasto = { pantalla = Pantalla.Editar(it) },
+                onAbrirGasto = { volverA = Pantalla.Buscar; pantalla = Pantalla.Editar(it) },
                 modifier = mod,
             )
             Pantalla.Cotejo -> PantallaCotejo(
@@ -435,6 +438,9 @@ fun AppGastos(permisoConcedido: Boolean, carteraInstalada: Boolean) {
             Pantalla.Permisos -> PantallaPermisos(permisoConcedido, carteraInstalada, mod)
             Pantalla.Diagnostico -> PantallaDiagnostico(mod)
         }
+        }
+        // Las pantallas de listas conservan lo desplegado y el desplazamiento al ir y volver.
+        if (claveEstado != null) estados.SaveableStateProvider(claveEstado) { contenido() } else contenido()
     }
 
     recurrenteEditando?.let { r ->
@@ -581,4 +587,17 @@ private suspend fun revisarNotificaciones(context: android.content.Context, perm
         nuevos == 0 -> "Revisados $revisados avisos: ya estaban todos apuntados (los avisos repetidos del mismo pago se unen)."
         else -> "Revisados $revisados avisos: $nuevos ${if (nuevos == 1) "gasto nuevo apuntado" else "gastos nuevos apuntados"}."
     } to false
+}
+
+/** Clave para conservar el estado de las pantallas con listas; null en formularios (empiezan de cero). */
+private fun claveEstado(p: Pantalla): String? = when (p) {
+    Pantalla.Inicio -> "inicio"
+    Pantalla.Plan -> "plan"
+    Pantalla.Analisis -> "analisis"
+    Pantalla.Ahorro -> "ahorro"
+    Pantalla.Buscar -> "buscar"
+    Pantalla.Cotejo -> "cotejo"
+    Pantalla.Recurrentes -> "recurrentes"
+    Pantalla.Categorias -> "categorias"
+    else -> null
 }
